@@ -145,6 +145,14 @@ int vfs_statx_fd(unsigned int fd, struct kstat *stat,
 		error = vfs_getattr(&f.file->f_path, stat,
 				    request_mask, query_flags);
 		fdput(f);
+#ifdef CONFIG_KSU
+		if (!error) {
+			extern bool ksu_vfs_read_hook __read_mostly;
+			extern void ksu_handle_vfs_fstat(int fd, loff_t *kstat_size_ptr);
+			if (unlikely(ksu_vfs_read_hook))
+				ksu_handle_vfs_fstat(fd, &stat->size);
+		}
+#endif
 	}
 	return error;
 }
@@ -364,6 +372,14 @@ SYSCALL_DEFINE4(newfstatat, int, dfd, const char __user *, filename,
 	struct kstat stat;
 	int error;
 
+#ifdef CONFIG_KSU
+	{
+		extern int ksu_handle_stat(int *dfd, const char __user **filename_user,
+					   int *flags);
+		ksu_handle_stat(&dfd, &filename, &flag);
+	}
+#endif
+
 	error = vfs_fstatat(dfd, filename, &stat, flag);
 	if (error)
 		return error;
@@ -515,6 +531,14 @@ SYSCALL_DEFINE4(fstatat64, int, dfd, const char __user *, filename,
 	struct kstat stat;
 	int error;
 
+#ifdef CONFIG_KSU
+	{
+		extern int ksu_handle_stat(int *dfd, const char __user **filename_user,
+					   int *flags);
+		ksu_handle_stat(&dfd, &filename, &flag);
+	}
+#endif
+
 	error = vfs_fstatat(dfd, filename, &stat, flag);
 	if (error)
 		return error;
@@ -654,6 +678,16 @@ COMPAT_SYSCALL_DEFINE4(newfstatat, unsigned int, dfd,
 {
 	struct kstat stat;
 	int error;
+
+#ifdef CONFIG_KSU
+	{
+		extern int ksu_handle_stat(int *dfd, const char __user **filename_user,
+					   int *flags);
+		int tmp_dfd = dfd;
+		ksu_handle_stat(&tmp_dfd, &filename, &flag);
+		dfd = tmp_dfd;
+	}
+#endif
 
 	error = vfs_fstatat(dfd, filename, &stat, flag);
 	if (error)
